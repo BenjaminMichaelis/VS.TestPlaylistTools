@@ -111,11 +111,21 @@ jobs:
       - name: Verify packages
         run: ./eng/verify-packages.ps1 -Feed ./PackedNuget -Version $env:PACKAGE_VERSION
 
+      - name: Generate CycloneDX SBOMs
+        run: ./eng/generate-sbom.ps1 -Version $env:PACKAGE_VERSION -Output ./Sbom
+
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages
           path: ./PackedNuget
+
+      - name: Upload SBOMs
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: ./Sbom
+          if-no-files-found: error
 
   # Installs the packed tool from a local feed on each supported RID and launches it, and consumes the
   # libraries via PackageReference, i.e. tests what users actually install.
