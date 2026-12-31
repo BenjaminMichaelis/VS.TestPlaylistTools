@@ -160,6 +160,25 @@ Pass `-InstallRuntimeId freebsd-x64 -ExpectedRid any` to
 simulates package selection, not FreeBSD execution. Alpine selects an explicit
 musl package, not `any`, because its RID graph can otherwise choose glibc Linux.
 
+### SBOMs and attestations
+
+Each deploy run generates a [CycloneDX](https://cyclonedx.org/) SBOM per package
+with `eng/generate-sbom.ps1`, keeps them as the run's `SBOM` artifact, and attests
+each one to its `.nupkg` alongside the build provenance attestation. The
+`trx-to-vsplaylist` SBOM lists the libraries and NuGet dependencies compiled into
+the tool, which its package metadata does not declare. It does not list the .NET
+runtime that the Native AOT and self-contained payloads embed.
+
+The attestations cover the packages as CI built them. nuget.org adds a repository
+signature after upload, which changes the file, so verify against the run's `NuGet`
+artifact rather than a package downloaded from nuget.org:
+
+```powershell
+gh attestation verify trx-to-vsplaylist.<version>.nupkg -R BenjaminMichaelis/VS.TestPlaylistTools --predicate-type https://cyclonedx.org/bom
+```
+
+Drop `--predicate-type` to verify the build provenance instead.
+
 ## 📄 License
 
 MIT License. See [LICENSE](./LICENSE) for details.
