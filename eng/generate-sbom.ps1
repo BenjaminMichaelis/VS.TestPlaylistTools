@@ -37,11 +37,12 @@ $buildOnlyPackages = @(
     'Microsoft.SourceLink.Common'
     'Microsoft.Build.Tasks.Git'
     'Microsoft.NET.ILLink.Tasks'
-) -join ','
+)
+# ProjectReferences are the components a consumer cannot see any other way, so their absence fails the script.
 $packages = @(
-    @{ Project = 'VSTestPlaylistTools'; Type = 'Library' }
-    @{ Project = 'VSTestPlaylistTools.TrxToPlaylistConverter'; Type = 'Library' }
-    @{ Project = 'trx-to-vsplaylist'; Type = 'Application' }
+    @{ Project = 'VSTestPlaylistTools'; Type = 'Library'; ProjectReferences = @() }
+    @{ Project = 'VSTestPlaylistTools.TrxToPlaylistConverter'; Type = 'Library'; ProjectReferences = @('VSTestPlaylistTools') }
+    @{ Project = 'trx-to-vsplaylist'; Type = 'Application'; ProjectReferences = @('VSTestPlaylistTools', 'VSTestPlaylistTools.TrxToPlaylistConverter') }
 )
 
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
@@ -64,7 +65,7 @@ try {
             --set-type $package.Type `
             --include-project-references `
             --set-nuget-purl `
-            --exclude-filter $buildOnlyPackages
+            --exclude-filter ($buildOnlyPackages -join ',')
     }
 }
 finally {
@@ -79,10 +80,17 @@ foreach ($package in $packages) {
     if ($bom.metadata.component.purl -ne $expectedPurl) {
         throw "$path has metadata purl '$($bom.metadata.component.purl)', expected '$expectedPurl'"
     }
-    $staleReferences = @($bom.components | Where-Object { $_.name -like 'VSTestPlaylistTools*' -and $_.version -ne $Version })
-    if ($staleReferences.Count) {
-        throw "$path has project references at the wrong version: $(($staleReferences | ForEach-Object { "$($_.name)@$($_.version)" }) -join ', ')"
+    $components = @($bom.components | Where-Object { $_ })
+    foreach ($reference in $package.ProjectReferences) {
+        $expectedReference = "pkg:nuget/$reference@$Version"
+        if ($expectedReference -notin $components.purl) {
+            throw "$path is missing project reference '$expectedReference'"
+        }
     }
-    Write-Host "$($package.Project): $(@($bom.components).Count) components -> $path"
-    $bom.components | Sort-Object name | ForEach-Object { Write-Host "  $($_.purl)" }
+    $buildOnly = @($components | Where-Object { $_.name -in $buildOnlyPackages })
+    if ($buildOnly.Count) {
+        throw "$path includes build-only packages: $($buildOnly.purl -join ', ')"
+    }
+    Write-Host "$($package.Project): $($components.Count) components -> $path"
+    $components | Sort-Object name | ForEach-Object { Write-Host "  $($_.purl)" }
 }

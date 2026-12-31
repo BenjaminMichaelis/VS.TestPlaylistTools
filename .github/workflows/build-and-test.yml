@@ -111,14 +111,15 @@ jobs:
       - name: Verify packages
         run: ./eng/verify-packages.ps1 -Feed ./PackedNuget -Version $env:PACKAGE_VERSION
 
-      - name: Generate CycloneDX SBOMs
-        run: ./eng/generate-sbom.ps1 -Version $env:PACKAGE_VERSION -Output ./Sbom
-
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages
           path: ./PackedNuget
+
+      # Runs after the packages are uploaded so the third-party SBOM tool cannot alter them.
+      - name: Generate CycloneDX SBOMs
+        run: ./eng/generate-sbom.ps1 -Version $env:PACKAGE_VERSION -Output ./Sbom
 
       - name: Upload SBOMs
         uses: actions/upload-artifact@v7

@@ -179,16 +179,21 @@ jobs:
       - name: Smoke test packages
         run: ./eng/smoke-test-packages.ps1 -Feed ./PackedNuget -Version $env:PACKAGE_VERSION -ExpectedRid linux-x64 -Library
 
-      - name: Generate CycloneDX SBOMs
-        run: ./eng/generate-sbom.ps1 -Version $env:PACKAGE_VERSION -Output ./Sbom
-
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
           name: NuGet
           path: ${{ github.workspace }}/PackedNuget
 
-      - name: Upload SBOMs
+      # SBOM steps are best effort, like the attestations: PR CI already fails on a broken SBOM,
+      # so a transient tool-restore failure here should not block publishing. They run after the
+      # packages are uploaded so the third-party SBOM tool cannot alter what gets pushed.
+      - name: Generate CycloneDX SBOMs (best effort)
+        continue-on-error: true
+        run: ./eng/generate-sbom.ps1 -Version $env:PACKAGE_VERSION -Output ./Sbom
+
+      - name: Upload SBOMs (best effort)
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: SBOM
@@ -231,7 +236,8 @@ jobs:
         with:
           subject-path: '${{ github.workspace }}/*.nupkg'
 
-      - name: Download SBOMs from build job
+      - name: Download SBOMs from build job (best effort)
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: SBOM
